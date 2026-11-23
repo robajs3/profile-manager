@@ -276,7 +276,7 @@ class SettingsDialog(QDialog):
         lay.addWidget(QLabel("<b>Silnik Chrome (fingerprint-chromium)</b><br>Otwartoźródłowy Chromium z maskowaniem fingerprintu "
                              "w binarce. Bez kluczy i bez limitu jednoczesnych sesji."))
         self.status = QLabel(); lay.addWidget(self.status)
-        b = QPushButton("Pobierz / zaktualizuj silnik Chrome"); b.clicked.connect(self.download); lay.addWidget(b)
+        b = QPushButton("Pobierz / przywróć zalecaną wersję silnika Chrome"); b.clicked.connect(self.download); lay.addWidget(b)
         lay.addWidget(QLabel("<b>Domyślne zakładki dla nowych profili</b><br>Jedna na linię: <i>Tytuł | adres</i> albo sam adres."))
         self.bm = QPlainTextEdit(self.s.get("default_bookmarks", "")); self.bm.setFixedHeight(110)
         self.bm.setPlaceholderText("Steam | https://steamcommunity.com\nhttps://example.com")
@@ -291,12 +291,15 @@ class SettingsDialog(QDialog):
         self.accept()
 
     def refresh(self):
-        v = chromium.version()
-        self.status.setText(f"Zainstalowano: {v}" if v else ("Własna binarka (PM_CHROMIUM_EXE)" if chromium.exe_path() else "Nie zainstalowano (pobierze się też automatycznie przy pierwszym uruchomieniu profilu Chrome)."))
+        v, want = chromium.version(), chromium.target_tag()
+        if v:
+            self.status.setText(f"Zainstalowano: {v}" + ("" if v == want or want == "latest" else f" (zalecana: {want}, zaktualizuje się przy uruchomieniu profilu)"))
+        else:
+            self.status.setText("Własna binarka (PM_CHROMIUM_EXE)" if chromium.exe_path() else f"Nie zainstalowano (zalecana {want}; pobierze się też automatycznie przy pierwszym uruchomieniu profilu Chrome).")
 
     def download(self):
         dlg = busy_dialog(self, "Pobieram silnik Chrome…")
-        t = Task(lambda pr: chromium.download_latest(pr))
+        t = Task(lambda pr: chromium.download(pr))
         t.progress.connect(lambda txt, p: (dlg.setLabelText(txt), dlg.setRange(0, 100 if p >= 0 else 0), dlg.setValue(max(p, 0))))
         t.done.connect(lambda _: (dlg.close(), self.refresh()))
         t.failed.connect(lambda e: (dlg.close(), QMessageBox.warning(self, "Silnik Chrome", str(e))))

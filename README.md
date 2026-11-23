@@ -57,7 +57,10 @@ Otwartoźródłowy Chromium z maskowaniem fingerprintu na poziomie binarki (BSD-
 Seed fingerprintu leży w configu profilu, więc profil wygląda tak samo na obu komputerach. Rozszerzenia pochodzą z Chrome Web Store (CRX,
 ID zachowane, więc ich dane przenoszą się między komputerami). Chrome na Windows szyfruje cookies kluczem komputera, więc aplikacja zapisuje
 ich kopię w profilu (`pm-cookies.json`, co ~8 s) i wczytuje przy starcie. Silnik pobiera się z GitHub Releases (adryfish/fingerprint-chromium)
-przy pierwszym uruchomieniu profilu albo w „Ustawienia"; własną binarkę możesz wskazać zmienną `PM_CHROMIUM_EXE`.
+przy pierwszym uruchomieniu profilu albo w „Ustawienia". Aplikacja używa **przypiętej wersji** (`PINNED_TAG` w `client/pm/chromium.py`),
+bo wydanie 150.0.7871.186 wywala renderer przy każdym `getImageData()` z włączonym fingerprintem (np. popup Browsec się nie otwiera);
+zainstalowana inna wersja zostanie sama podmieniona przy uruchomieniu profilu. Zmienne: `PM_CHROMIUM_TAG=<tag>` albo `latest`
+(wymusza inną wersję) oraz `PM_CHROMIUM_EXE` (własna binarka, wtedy nic się nie pobiera).
 
 Silnik Firefox (Camoufox) został usunięty. Stare profile Firefox nadal są na liście, ale można je tylko usunąć.
 
