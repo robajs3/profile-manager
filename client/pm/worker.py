@@ -75,7 +75,8 @@ def run_chrome(pid: str, cfg: dict):
              if (addons.path(s) / "manifest.json").exists()]
     with sync_playwright() as pw:
         ctx = pw.chromium.launch_persistent_context(
-            str(data), executable_path=str(exe), headless=False, viewport=None,
+            str(data), executable_path=str(exe), headless=False,
+            no_viewport=True,         # bez tego Playwright narzuca stałe 1280x720 i strona nie skaluje się z oknem (viewport=None w Pythonie tego nie wyłącza)
             chromium_sandbox=True,    # inaczej Playwright dokleja --no-sandbox i Chrome pokazuje ostrzeżenie o bezpieczeństwie
             ignore_default_args=["--enable-automation", "--disable-extensions"],
             args=chrome_args(pid, cfg, paths))
