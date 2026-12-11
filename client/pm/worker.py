@@ -1,6 +1,7 @@
 """Proces przeglądarki: uruchamiany jako osobny proces (exe --worker <id>), żeby GUI się nie blokowało."""
 import json
 import os
+import time
 
 from . import addons, bookmarks, core
 
@@ -83,10 +84,14 @@ def run_chrome(pid: str, cfg: dict):
 
         # Chrome na Windows szyfruje bazę cookies kluczem powiązanym z użytkownikiem/komputerem, więc po
         # przeniesieniu profilu na drugi komputer by się nie odszyfrowała. Dlatego trzymamy kopię w JSON-ie.
+        # Ta kopia musi być zawsze świeża: sesje (Steam, wtyczki typu Steam Inventory Helper) to często cookies
+        # sesyjne albo świeżo zapisane, a Chrome zapisuje własną bazę dopiero co ~30 s / przy zamknięciu.
         cf = data / COOKIES_FILE
         if cf.exists():
             try:
-                cookies = json.loads(cf.read_text("utf-8"))
+                now = time.time()
+                cookies = [c for c in json.loads(cf.read_text("utf-8"))
+                           if (c.get("expires") or -1) in (-1, 0) or c["expires"] > now]   # wygasłych nie wczytujemy
                 try:
                     ctx.add_cookies(cookies)
                 except Exception:
@@ -98,22 +103,50 @@ def run_chrome(pid: str, cfg: dict):
             except Exception as e:
                 print("Nie wczytano cookies:", e)
 
-        def save():
+        last = {"json": None}
+
+        def save(*_):
             try:
+                cookies = ctx.cookies()
+                if not cookies and cf.exists():
+                    return          # pusta lista przy zamykaniu przeglądarki nie może skasować dobrej kopii
+                blob = json.dumps(cookies)
+                if blob == last["json"]:
+                    return          # nic się nie zmieniło
                 tmp = cf.with_suffix(".tmp")
-                tmp.write_text(json.dumps(ctx.cookies()), "utf-8")
+                tmp.write_text(blob, "utf-8")
                 tmp.replace(cf)
+                last["json"] = blob
             except Exception as e:
                 print("save cookies:", type(e).__name__, str(e)[:200], flush=True)   # np. przeglądarka już zamknięta
 
+        def watch(pg):
+            # ostatnia szansa na zapis: przeglądarka jeszcze żyje, gdy zamyka się karta (także ostatnia)
+            try:
+                pg.on("close", save)
+                pg.on("framenavigated", lambda *_: dirty.__setitem__("v", True))
+            except Exception:
+                pass
+
+        dirty = {"v": True}
+        ctx.on("page", watch)
+        ctx.on("response", lambda *_: dirty.__setitem__("v", True))   # odpowiedzi mogą ustawiać cookies
+        for pg in ctx.pages:
+            watch(pg)
+
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         open_start_page(page, cfg["start_url"])
+        t_save = 0.0
         while True:
             try:
-                ctx.wait_for_event("close", timeout=8000)
+                ctx.wait_for_event("close", timeout=1500)
                 break
             except PWTimeout:
-                save()
+                # po zmianach zapisujemy od razu (co 1,5 s), a bez zmian i tak co 10 s
+                if dirty["v"] or time.time() - t_save > 10:
+                    dirty["v"] = False
+                    t_save = time.time()
+                    save()
             except Exception as e:
                 print("koniec petli:", type(e).__name__, str(e)[:200], flush=True)
                 break
